@@ -1,36 +1,30 @@
 # JevChat-Windows
 
-本仓库只维护当前这一套识别。有能力的人可以 Fork 后自行适配别的聊天窗口，作者不提供这项适配，也不对 Fork 出去的改动负责。
-
-## 公众号
-
-反馈和合作走公众号「恸码奇点」。扫左边的码，或者搜一搜这个名字。
-
-<p align="center"><img src="docs/wechat-mp.png" width="640" alt="公众号：恸码奇点"></p>
-
-聊天窗口旁挂的回复辅助：本地 OCR 读屏上的对话 → Jev 判断意图/情绪 → 给出 3 条候选回复 →
+聊天窗口旁挂的回复辅助：本地 OCR 读屏上的对话 → 判断意图/情绪 → 给出 3 条候选回复 →
 一键填入输入框。**发送永远手动，程序不替你按发送。**
 
-判断内核来自安卓版 [Finderchangchang/jev-chat-JARVIS](https://github.com/Finderchangchang/jev-chat-JARVIS)，
-这里把采集换成了 Windows 端的窗口截图 + 离线 OCR。
+判断题目来自安卓版 [Finderchangchang/jev-chat-JARVIS](https://github.com/Finderchangchang/jev-chat-JARVIS)，
+这里把采集换成了 Windows 端的窗口截图 + 离线 OCR。本仓库是在那套 Windows 代码上继续改的，
+[Releases](https://github.com/maria-nicholas/synapse/releases) 里还没有安装包。
 
-## 下载即用（推荐）
+## 怎么运行
 
-**普通使用直接下载，不用装 Python、不用碰源码。** 后面的「源码运行」是给开发者的。
+直接用源码，或者自己打包。要求：Windows 10 1903+ / 11，聊天窗口开着，两把 API key（判断一把、起草一把，见下）。
 
-👉 **[下载最新版](https://github.com/jev-chat/jev-chat-windows/releases/latest)**
+```bash
+git clone https://github.com/maria-nicholas/synapse.git
+cd synapse
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
 
-1. 在 Releases 页下载 `jev-chat-windows-vX.Y.Z.zip`（约 146 MB）
-2. 解压到一个固定目录（整个文件夹一起，exe 要用旁边那堆文件）
-3. 双击 `jev-chat-windows.exe`
+首次启动会弹设置页。key 写进 Windows 用户环境变量（注册表 `HKCU\Environment`），
+只有 `JEV_API_KEY` 和 `LLM_API_KEY`，不落任何文件；其余设置写在 `config.json`。
 
-要求：Windows 10 1903+ / 11，聊天窗口开着，两个 API key（判断一个、起草一个，见下）。
-
-首次启动会弹设置页填这两个 key。key 写进 Windows 用户环境变量（注册表 `HKCU\Environment`）——
-全程只有 `JEV_API_KEY` 和 `LLM_API_KEY` 这两个，不落任何文件；其余设置写在 exe 旁边的
-`config.json`，整个文件夹拷走设置也跟着走。
-
-> exe 没签名，SmartScreen 会拦一下：「更多信息」→「仍要运行」。介意就往下看「自己打包」，自己打的更踏实。
+自己打包见下文「自己打包」。推送 `v*` tag 之后，Actions 会把 zip 挂到本仓库的 Releases。
+exe 没签名时，SmartScreen 会拦一下：「更多信息」→「仍要运行」。
 
 ## 使用说明
 
@@ -44,23 +38,20 @@
 
 设置页的「模型」卡片分两节，各填一把 key：
 
-1. **判断 · Jev** —— 判断意图、紧张度，并给三条候选排序。来源选 **OpenRouter**（默认，key 在
-   [openrouter.ai](https://openrouter.ai/) 申请）或 **TypeSafe 直连**（key 在
-   [console.typesafe.ai](https://console.typesafe.ai/) 申请）。填的是哪家的 key 看你上面选了哪家。
-2. **起草 · 语言模型** —— 写那三条候选。默认 **DeepSeek 官网**直连，key 在
-   [platform.deepseek.com](https://platform.deepseek.com/) 申请（很便宜，起草一次几厘钱）。
-   换别家见下面的表，OpenAI / Anthropic / Gemini 三种接口都支持。
+1. **判断** —— 判断意图、紧张度，并给三条候选排序。默认 **商汤 SenseNova**（key 在
+   [platform.sensenova.cn](https://platform.sensenova.cn/) 申请）。也可以改成 **OpenRouter**
+   （[openrouter.ai](https://openrouter.ai/)）或 **TypeSafe 直连**
+   （[console.typesafe.ai](https://console.typesafe.ai/)）。填的是哪家的 key 看你上面选了哪家。
+2. **起草 · 语言模型** —— 写那三条候选。默认也是 **商汤 SenseNova**，和判断共用同一个国内地址，
+   key 仍是单独的 `LLM_API_KEY`。换别家见下面的表，OpenAI / Anthropic / Gemini 三种接口都支持。
 3. 选「你们的关系」（恋人 / 朋友 / 同事 / 家人 / 自定义），保存。可以用了。
 
 两把 key 各管一节，互不相干；同一节里换来源要重填一次 key（只存这一把）。
 
-**为什么起草默认 DeepSeek 官网直连**
+**为什么默认商汤 SenseNova**
 
-起草是两次网络调用里重的那次。OpenRouter 在国外，从国内过去要等好几秒、还时不时抽风；
-DeepSeek 官方 API（`api.deepseek.com`）国内直连，起草基本就是一次 HTTP 请求的时间，体感差好几倍。
-所以起草默认就是它，不用改。
-
-判断那一步比起草轻得多，慢一点无所谓，默认走 OpenRouter 即可；嫌慢就把它也换成 TypeSafe 直连。
+判断和起草默认都走商汤日日新（`token.sensenova.cn`），国内能直连。OpenRouter 在国外，从国内过去要等好几秒。
+DeepSeek 官网、TypeSafe、OpenRouter 以及其他起草来源都还在设置里，换来源要重填那一节的 key。
 两把 key 都只进注册表，不落文件。
 
 **日常怎么用**
@@ -73,7 +64,7 @@ DeepSeek 官方 API（`api.deepseek.com`）国内直连，起草基本就是一�
 
 **花多少钱**
 
-只有对方来新消息才调一次模型：一次起草（DeepSeek Flash）+ 一次 Jev 判断，十分钟没人说话就是十分钟零调用。
+只有对方来新消息才调一次模型：一次起草 + 一次判断，十分钟没人说话就是十分钟零调用。
 思考模式默认关，别开——起草三句话用不上，慢好几倍还贵。
 
 ## 支持的聊天软件
@@ -117,7 +108,7 @@ RapidOCR 自带的只有中英文模型，韩文整段都是乱码：同一个 K
 - **调试视图**（可选）：另开一个窗口，实时画出截到的画面和每个识别框——绿 = 我、蓝 = 对方、
   灰 = 过滤掉的灰字、橙 = 当成发言人名、红 = 当成图片丢掉、黄 = 小字丢掉，外加消息区和头部的框、
   OCR 耗时、这一帧读出来的每一行。识别不对时一眼看出是哪一步的锅。只在内存里画，不存图。
-- **两个模型都能换**：判断走 OpenRouter 或 TypeSafe 直连；起草有 12 家预设（默认 DeepSeek 官网），
+- **两个模型都能换**：判断默认商汤 SenseNova，也可走 OpenRouter 或 TypeSafe 直连；起草有 13 家预设（默认商汤 SenseNova），
   OpenAI / Anthropic / Gemini 三种协议都支持，也能填自己的 Base URL。全程只要两把 key。
 - **思考模式开关**：默认关；开了模型先想再写，更斟酌但慢好几倍、贵一些。
 - **参考上下文条数**：3~30，默认 10，起草和判断都按它取最近 N 条。
@@ -150,8 +141,8 @@ RapidOCR 自带的只有中英文模型，韩文整段都是乱码：同一个 K
   不夹带任何聊天内容；设置里「启动时检查更新」关掉就完全不发这个请求，源码直接跑（没有版本号）也
   不会发。
 
-什么会出网：判断（`JEV_API_KEY`）去你选的 OpenRouter 或 TypeSafe 直连；起草（`LLM_API_KEY`）发给你
-在设置里选的那家接口（DeepSeek 官网、OpenRouter、OpenAI、Moonshot、智谱、通义、硅基流动、
+什么会出网：判断（`JEV_API_KEY`）去你选的商汤 SenseNova、OpenRouter 或 TypeSafe 直连；起草（`LLM_API_KEY`）发给你
+在设置里选的那家接口（商汤 SenseNova、DeepSeek 官网、OpenRouter、OpenAI、Moonshot、智谱、通义、硅基流动、
 OpenCode Go、Anthropic、Gemini，或者自填的 OpenAI 兼容 / Anthropic 兼容地址），加上启动时（可关）一次到
 GitHub 查版本号。**本项目没有任何自建服务器**，聊天内容只在触发分析的那一刻，发给你自己在设置里
 配置的那个接口，本项目不收集、不落盘、不进日志。发出去的内容固定是：**最近 N 条对话文本**（N =
@@ -185,14 +176,16 @@ WGC 截聊天窗口（GPU 合成窗口也能截，被遮挡也能截）
 
 | 来源 | 地址 | 默认模型 |
 | --- | --- | --- |
-| OpenRouter（默认） | `openrouter.ai/api/alpha/decisions` | `typesafe/jev-1.13` |
+| 商汤 SenseNova（默认） | `token.sensenova.cn/v1` | `sensenova-6.8-flash-lite` |
+| OpenRouter | `openrouter.ai/api/alpha/decisions` | `typesafe/jev-1.13` |
 | TypeSafe 直连 | `api.typesafe.ai`（官方 `typesafe-sdk`） | `jev-latest` |
 
 **起草 3 条候选（key：`LLM_API_KEY`）**
 
 | 来源 | 接口协议 | 地址 | 默认模型 |
 | --- | --- | --- | --- |
-| DeepSeek 官网（默认） | OpenAI | `api.deepseek.com` | `deepseek-flash` |
+| 商汤 SenseNova（默认） | OpenAI | `token.sensenova.cn/v1` | `sensenova-6.8-flash-lite` |
+| DeepSeek 官网 | OpenAI | `api.deepseek.com` | `deepseek-flash` |
 | OpenRouter | OpenAI | `openrouter.ai/api/v1` | `deepseek/deepseek-v4.1-flash` |
 | OpenAI | OpenAI | `api.openai.com/v1` | 自己选 |
 | Moonshot (Kimi) | OpenAI | `api.moonshot.cn/v1` | 自己选 |
@@ -241,32 +234,20 @@ MiniMax、Qwen 走 `/messages`，Grok、GPT 走 `/responses`，选了会失败�
 
 ## 环境要求
 
-下载 exe 的只看前三条；Python 只有源码运行 / 自己打包才需要。
+自己打包的 exe 不用再装 Python；从源码跑需要下面这几条。
 
 - **Windows 10 1903+ 或 Windows 11**（Windows Graphics Capture 的最低要求）
 - **Python 3.10–3.12**（Releases 里的 exe 是 CI 用 3.11 打的；只想用 exe 的话不用装 Python。3.13+ 不行：rapidocr-onnxruntime 1.4.x 官方包 requires_python 封顶 <3.13，pip 会静默改装 1.2.3，启动即 KeyError）
 - **聊天窗口**
-- **两把 API key**：判断用 `JEV_API_KEY`，默认来源 [OpenRouter](https://openrouter.ai/)（或
-  [TypeSafe 直连](https://console.typesafe.ai/)）；起草用 `LLM_API_KEY`，默认
-  [DeepSeek 官网](https://platform.deepseek.com/)。详见下面「使用说明」
+- **两把 API key**：判断用 `JEV_API_KEY`，起草用 `LLM_API_KEY`。默认都是商汤 SenseNova
+  （[platform.sensenova.cn](https://platform.sensenova.cn/)）。详见上面「使用说明」
 
 > Win10 上 WGC 会在目标窗口外画一圈黄框，系统不给关；Win11 才能关掉。
 > 嫌碍眼就把标题栏的采集开关拨到「已暂停」，黄框立刻消失。
 
-## 源码运行（开发者）
+## 源码运行
 
-普通使用请直接用上面的[下载即用](#下载即用推荐)。想改代码、调 prompt、自己打包才需要这一节。
-
-```bash
-git clone https://github.com/jev-chat/jev-chat-windows.git
-cd jev-chat-windows
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python main.py
-```
-
-PyCharm / VS Code 里直接 Run `main.py` 也行。
+上面「怎么运行」就是这条路径。PyCharm / VS Code 里直接 Run `main.py` 也行。
 
 首次启动会自动弹出设置页：填两把 key（判断 `JEV_API_KEY`、起草 `LLM_API_KEY`，见上面「使用说明」），
 选你们的关系（恋人 / 朋友 / 同事 / 家人 / 自定义）。key 写进注册表 `HKCU\Environment`，重启后依然有效，
@@ -297,10 +278,10 @@ pyinstaller --noconfirm --clean jev.spec
 | 群聊指定回复对象 | 开了群聊里才有「回复对象」那一行，候选针对 TA 写 | `config.json` → `reply_target`（默认关） |
 | 启动时检查更新 | 开了才在启动时查一次 GitHub 最新版本号，有新版本就在标题栏下面提示 | `config.json` → `check_update`（默认开） |
 | 调试视图 | 另开一个窗口实时显示截到的画面和识别框，看识别在哪一步认错。拨一下立刻生效，不用点保存；关掉那个窗口等于关掉开关 | `config.json` → `debug_view`（默认关） |
-| 判断 · 来源 | OpenRouter 还是 TypeSafe 直连 | `config.json` → `jev_provider`（默认 `openrouter`） |
+| 判断 · 来源 | 商汤 SenseNova、OpenRouter 或 TypeSafe 直连 | `config.json` → `jev_provider`（默认 `sensenova`） |
 | 判断 · 密钥 | 上面选哪家就填哪家的 key。已配置时留空 = 保留 | 注册表 `HKCU\Environment` → `JEV_API_KEY` |
 | 判断 · 模型 | 可手打，也可点「获取模型」拉列表挑 | `config.json` → `jev_model`（空 = 该来源默认） |
-| 起草 · 来源 | 上面那张表里的任意一家 | `config.json` → `draft_provider`（默认 `deepseek`） |
+| 起草 · 来源 | 上面那张表里的任意一家 | `config.json` → `draft_provider`（默认 `sensenova`） |
 | 起草 · Base URL | 只有两个「自定义」来源才出现这一行 | `config.json` → `draft_base_url` |
 | 起草 · 密钥 | 上面选哪家就填哪家的 key。已配置时留空 = 保留 | 注册表 `HKCU\Environment` → `LLM_API_KEY` |
 | 起草 · 模型 | 可手打，也可点「获取模型」拉列表挑 | `config.json` → `draft_model`（空 = 该来源默认） |
@@ -373,7 +354,6 @@ NOTICE                  出处、第三方组件许可证与商用约束
 docs/KICKOFF.md         最初的需求和硬约束说明
 docs/icon.ico           程序图标，tools/make_icon.py 生成
 docs/ui_*.png           README 里那三张截图，tools/preview_ui.py --screenshot 出的
-docs/wechat-mp.png      公众号「恸码奇点」长条横幅，README 标题下和设置页顶部共用
 config.json             你自己的设置，不进仓库（在 .gitignore 里）
 ```
 
@@ -405,7 +385,6 @@ config.json             你自己的设置，不进仓库（在 .gitignore 里�
 - 界面语言新增简体中文 / 한국어 选择，切换后立即刷新主界面和调试窗口，无需重启；保留未保存输入、
   聊天记录和回复候选
 - 修复打包版语言配置读取路径，以及保存设置、切换或关闭调试视图时丢失语言选择的问题
-- 微信公众号横幅移到设置页顶部
 - 初步支持 KakaoTalk 韩文聊天：新增 Windows 本地 OCR 后端、黄色己方气泡识别、发言人识别和群聊
   置顶公告过滤；需安装韩文 OCR 语言包，使用条件与限制见 [韩文支持说明](docs/KOREAN.md)
 
@@ -419,7 +398,7 @@ config.json             你自己的设置，不进仓库（在 .gitignore 里�
   429 等错误保留服务端返回的原因
 - 修：Win10 1909 上采集不再切换不受支持的光标/边框选项；候选被过滤光时明确报错；长会话名和回复对象名
   在窄窗口按宽度省略，选项里仍保留完整名称
-- 源码安装说明明确 Python 3.10–3.12；README 和设置页加入公众号「恸码奇点」入口
+- 源码安装说明明确 Python 3.10–3.12
 
 **v0.1.9**
 - 设置页「模型」卡片：判断 · Jev（OpenRouter / TypeSafe 直连）+ 起草 · 语言模型（12 家预设 + 自定义

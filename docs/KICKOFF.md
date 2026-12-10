@@ -31,24 +31,15 @@
 `messages` 形如 `[("her","中文"),("me","中文")]`，`from` 只用 `her`/`me`，最新一条在最后。
 引擎完全不关心消息怎么来的——OCR 把屏幕上的对话整理成这个 list 喂进 `analyze()` 即可。
 
-## 待建（新会话干这些）
+## 已经落地
 
-1. **`capture.py` — 窗口级截图到内存，不落盘**
-   - 目标窗口按进程名和主窗口标题挑，不按面积。
-   - 微信是 GPU 合成窗口，`PrintWindow` 容易黑屏 → **优先用 Windows Graphics Capture**
-     （pip `windows-capture`，帧直接是 numpy，可捕获被遮挡/GPU 窗口）。
-     兜底：`PrintWindow` 带 `PW_RENDERFULLCONTENT=2`；再兜底：区域抓屏（需窗口可见）。
-   - 返回内存位图，**绝不 `.save()`**。
-2. **`ocr.py` — 内存内 OCR + 分说话人**
-   - RapidOCR（`rapidocr-onnxruntime`）直接吃 numpy 数组，不落文件。
-   - 裁到聊天气泡区；按每段文字**框的 x 中心**分左右：右=me、左=her（可加气泡背景色过滤头像/时间戳/系统提示）。
-   - **diff**：跟上一帧比，只在冒出**新的 her 消息**时才触发下游（省 token，也避免重复分析）。
-   - `probe/probe_ocr.py` 里已有 x 阈值分左右的草稿，可参考。
-3. **`overlay.py` — 半透明置顶悬浮窗**：显示判断摘要 + 3 条候选（★ 推荐），每条一个「填入」按钮。
-   tkinter（`-topmost`/`-alpha`，stdlib）够用；要更顺再上 PySide6。
-4. **`fill.py` — 填入不发送**：把选中的候选写剪贴板 → 聚焦微信输入框 → 粘贴。**绝不发回车/点发送。**
-5. **`main.py` — 主循环**：capture → ocr → 检测新 her 消息 → `engine.analyze()` → overlay。
-   静默期不调 Jev（10 分钟无新消息 = 0 次调用）。
+下面这些当初列在待建里，现在都在仓库里：
+
+- `app/capture.py` — WGC 窗口截图，帧只在内存
+- `app/ocr.py` — RapidOCR，按气泡颜色分 me/her
+- `app/overlay.py` — 置顶悬浮窗
+- `app/fill.py` — 填入不发送
+- `main.py` — 采集子进程 + 界面
 
 ## 技术坑备忘
 

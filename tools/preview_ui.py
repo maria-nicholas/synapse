@@ -18,9 +18,8 @@ from app import settings
 
 _STATES = ("ready", "waiting", "loading", "error", "setup", "settings", "paused", "debug")
 
-# 调试视图预览用的真微信截图（只读进内存，不改不存）；没有就退一张空画面
-_FRAME = Path("/private/tmp/claude-501/-Users-lpitiless-Documents-project-wechatjev"
-              "/26954c2b-b4b9-432e-bad7-0d0b803e4309/images/9.png")
+# 可选：把一张本地截图放在 docs/debug-frame.png 才会画真实画面；没有就退一张空画面
+_FRAME = Path(__file__).resolve().parents[1] / "docs" / "debug-frame.png"
 _AREA = (433, 152, 1298, 767)  # 那张图里的消息区，头部从 y=40 起
 # 消息区裁剪坐标的框：前面这些是真跑一遍 OCR 得到的，灰字/小字那两个是手摆的，凑齐六种颜色
 _BOXES = [
@@ -209,7 +208,7 @@ def main() -> int:
             ov.set_chat(_CHAT)
             ov.show(_RESULT)
             ov.set_status("演示模式：已生成 3 条建议，点击填入仅模拟操作。", kind="success")
-            ov.set_update("9.9.9", "https://github.com/jev-chat/jev-chat-windows/releases/latest")
+            ov.set_update("9.9.9", "https://github.com/maria-nicholas/synapse/releases/latest")
             if args.state == "loading":
                 ov.set_busy(True)
                 ov.set_status("演示模式：正在为最新消息生成建议…", kind="busy")
