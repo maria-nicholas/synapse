@@ -19,8 +19,8 @@ _ROOT = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
 _CONFIG = os.path.join(_ROOT, "config.json")
 _DEFAULT_RELATIONSHIP = "romantic partners"
 _DEFAULT_CONTEXT = 10
-_DEFAULT_JEV = "openrouter"
-_DEFAULT_DRAFT = "deepseek"
+_DEFAULT_JEV = "sensenova"
+_DEFAULT_DRAFT = "sensenova"
 
 
 def _read(name: str, default=None):
@@ -93,18 +93,24 @@ def debug_view() -> bool:
     return bool(_read("debug_view", False))
 
 def _read_env(env_name: str) -> str:
-    """进程环境优先；没有就读注册表并带进进程环境，之后 core/ 里按 os.environ 读就有了。"""
-    v = os.environ.get(env_name, "").strip()
-    if not v:
-        try:
-            import winreg
+    """注册表优先；没有就读进程环境（开发时命令行注入）并带进进程环境。
 
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
-                v = str(winreg.QueryValueEx(k, env_name)[0]).strip()
-        except Exception:  # 非 Windows / 没这个值
-            v = ""
+    注册表（HKCU\\Environment）是桌面端 key 的权威来源：改了设置后旧进程的环境变量还是旧值，
+    若进程环境优先会一直沿用旧 key 导致新来源 401。注册表没有时才回退到进程环境。
+    """
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+            v = str(winreg.QueryValueEx(k, env_name)[0]).strip()
         if v:
-            os.environ[env_name] = v
+            os.environ[env_name] = v  # 同步回进程环境
+            return v
+    except Exception:  # 非 Windows / 注册表没有这个值
+        pass
+    v = os.environ.get(env_name, "").strip()
+    if v:
+        os.environ[env_name] = v
     return v
 
 def _get_key(env_name: str) -> str:

@@ -18,10 +18,12 @@ from typing import NoReturn
 
 try:  # 当模块导入 / 当脚本直接跑 都能用
     from .providers import (ENV_VARS, JEV_ENV, JEV_PROVIDERS, LEGACY,
-                            OPENROUTER_DECISIONS, OPENROUTER_KEY_URL, TYPESAFE_BASE)
+                            OPENROUTER_DECISIONS, OPENROUTER_KEY_URL, TYPESAFE_BASE,
+                            SENSENOVA_BASE)
 except ImportError:
     from providers import (ENV_VARS, JEV_ENV, JEV_PROVIDERS, LEGACY,
-                           OPENROUTER_DECISIONS, OPENROUTER_KEY_URL, TYPESAFE_BASE)
+                           OPENROUTER_DECISIONS, OPENROUTER_KEY_URL, TYPESAFE_BASE,
+                           SENSENOVA_BASE)
 
 MAX_RETRIES = 3
 
@@ -66,7 +68,22 @@ def _fail(exc: Exception, what: str) -> NoReturn:
 
 
 def _api_key(env: str = JEV_ENV) -> str:
-    """两把 key 之一（JEV_API_KEY / LLM_API_KEY）。新名字空着就退回老名字，老用户不用重填。"""
+    """两把 key 之一（JEV_API_KEY / LLM_API_KEY）。新名字空着就退回老名字，老用户不用重填。
+
+    注册表优先：桌面端 key 以 HKCU\\Environment 为权威，进程环境里可能是旧进程留下的旧值
+    （改了设置后不重启也会沿用旧 key，导致新来源 401）。进程环境只在注册表没有时兜底，
+    这样开发时用命令行临时注入也能生效。
+    """
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+            key = str(winreg.QueryValueEx(k, env)[0]).strip()
+        if key:
+            os.environ[env] = key  # 同步回进程环境，避免别处读到旧值
+            return key
+    except Exception:  # 非 Windows / 注册表没有这个值
+        pass
     key = ((os.environ.get(env) or "").strip()
            or (os.environ.get(LEGACY.get(env, "")) or "").strip())
     if not key:
@@ -97,6 +114,8 @@ def ask(state: dict, questions: dict, timeout: float = 20,
     model = model or spec.default
     if provider == "typesafe":
         return _ask_typesafe(state, questions, key, model, timeout)
+    if provider == "sensenova":
+        return _ask_sensenova(state, questions, key, model, timeout)
     return _ask_openrouter(state, questions, key, model, timeout)
 
 
@@ -129,6 +148,136 @@ def _ask_typesafe(state: dict, questions: dict, key: str, model: str, timeout: f
         "usage": {"input_tokens": result.usage.input_tokens,
                   "output_tokens": result.usage.output_tokens},
     }
+
+
+def _build_sensenova_prompt(state: dict, questions: dict) -> str:
+    """把 state + 判断题拼成给商汤模型的中文 prompt。
+
+    商汤没有 TypeSafe 的 systemone 决策 API，这里用普通 chat 让模型输出结构化 JSON：
+    choice 题在 prompt 里给出选项 key 和描述，要求模型返回 key（不是描述），
+    这样解析出来的 answers 形状跟 TypeSafe/OpenRouter 两条路一模一样，engine 不关心跑的是哪条。
+    """
+    lines = []
+    for name, q in questions.items():
+        if not isinstance(q, dict):
+            continue
+        qtype = q.get("type")
+        if qtype == "noul":
+            crit = q.get("criteria") or {}
+            lines.append(
+                f'- {name}: noul(0~1)，依据：{q.get("instructions", "")}；'
+                f'true={crit.get("true", "")}；false={crit.get("false", "")}')
+        elif qtype == "choice":
+            crit = q.get("criteria") or {}
+            opts = "；".join(f"{k}: {v}" for k, v in crit.items())
+            lines.append(f'- {name}: choice，选项key与描述：{opts}')
+        elif qtype == "score":
+            crit = q.get("criteria") or []
+            lvls = "；".join(f"{i}: {v}" for i, v in enumerate(crit))
+            lines.append(f'- {name}: score(0~{max(0, len(crit) - 1)})，等级：{lvls}')
+    return (
+        "你是聊天判断模型。根据给定聊天内容，对下面每个问题给出判断。\n"
+        "硬规则：只输出一个 JSON 对象，不要输出任何其他文字；"
+        "choice 题的 choice 字段必须填给定选项的 key（不是描述），"
+        "并尽量给出 probabilities（各选项概率 0~1，总和 1）；"
+        "noul 是 0~1 之间的小数；score 是 0~N 之间的数。\n\n"
+        f"聊天内容(JSON)：{json.dumps(state, ensure_ascii=False)}\n\n"
+        f"问题列表：\n" + "\n".join(lines) + "\n\n"
+        '输出 JSON，形如：{"问题名":{"type":"noul","noul":0.8},'
+        '"问题名":{"type":"choice","choice":"选项key","probabilities":{"key":0.9}},'
+        '"问题名":{"type":"score","score":3}}。只输出 JSON。'
+    )
+
+
+def _ask_sensenova(state: dict, questions: dict, key: str, model: str,
+                   timeout: float) -> dict:
+    """商汤 SenseNova（日日新）普通 chat 路径：模型输出结构化 JSON 判断，解析成统一形状。"""
+    prompt = _build_sensenova_prompt(state, questions)
+    payload = json.dumps(
+        {"model": model, "messages": [
+            {"role": "system", "content": "你是聊天判断模型，只输出 JSON。"},
+            {"role": "user", "content": prompt},
+        ], "max_tokens": 4000, "thinking": {"type": "disabled"}},
+        ensure_ascii=False,
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        SENSENOVA_BASE + "/chat/completions",
+        data=payload, method="POST",
+        headers={"Authorization": f"Bearer {key}",
+                 "Content-Type": "application/json; charset=utf-8"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        _fail(exc, "商汤判断")
+    except (TimeoutError, socket.timeout) as exc:
+        raise JevError(f"商汤判断请求超时（{timeout}s）") from exc
+    except urllib.error.URLError as exc:
+        raise JevError(f"商汤判断请求失败: {redact_secrets(getattr(exc, 'reason', exc))}") from None
+    content = ""
+    try:
+        content = raw["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError):
+        raise JevError("商汤判断响应解析失败: 响应缺少 choices[0].message.content")
+    usage_raw = raw.get("usage") or {}
+    answers = _parse_sensenova_answers(content, questions)
+    return {
+        "answers": answers,
+        "usage": {"input_tokens": usage_raw.get("prompt_tokens", 0),
+                  "output_tokens": usage_raw.get("completion_tokens", 0)},
+    }
+
+
+def _parse_sensenova_answers(content: str, questions: dict) -> dict:
+    """从商汤模型输出的 JSON 里抠出 answers。只保留 questions 里出现过的题型，值做类型收敛。"""
+    content = content.strip()
+    # 剥掉可能的 ```json 围栏
+    import re
+    content = re.sub(r"^```(?:json)?|```$", "", content, flags=re.MULTILINE).strip()
+    try:
+        data = json.loads(content)
+    except Exception:
+        # 兜底：从文本里抠第一个 { ... }
+        start, end = content.find("{"), content.rfind("}")
+        if start < 0 or end <= start:
+            raise JevError(f"商汤判断输出不是 JSON: {content[:200]!r}")
+        try:
+            data = json.loads(content[start:end + 1])
+        except Exception:
+            raise JevError(f"商汤判断输出解析失败: {content[:200]!r}")
+    answers: dict = {}
+    for name, q in questions.items():
+        if not isinstance(q, dict) or name not in data:
+            continue
+        got = data[name]
+        if not isinstance(got, dict):
+            continue
+        qtype = q.get("type")
+        if qtype == "noul":
+            val = got.get("noul")
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                answers[name] = {"type": "noul", "noul": max(0.0, min(1.0, float(val)))}
+        elif qtype == "choice":
+            choice = got.get("choice")
+            if isinstance(choice, str) and choice in (q.get("criteria") or {}):
+                ans = {"type": "choice", "choice": choice}
+                probs = got.get("probabilities")
+                if isinstance(probs, dict):
+                    valid = {str(k): v for k, v in probs.items()
+                             if str(k) in (q.get("criteria") or {})
+                             and isinstance(v, (int, float)) and not isinstance(v, bool)}
+                    if valid:
+                        ans["probabilities"] = {k: max(0.0, min(1.0, float(v))) for k, v in valid.items()}
+                conf = got.get("confidence")
+                if isinstance(conf, (int, float)) and not isinstance(conf, bool):
+                    ans["confidence"] = max(0.0, min(1.0, float(conf)))
+                answers[name] = ans
+        elif qtype == "score":
+            val = got.get("score")
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                answers[name] = {"type": "score", "score": float(val)}
+    return answers
 
 
 def _ask_openrouter(state: dict, questions: dict, key: str, model: str, timeout: float) -> dict:
@@ -214,11 +363,34 @@ def list_models(provider: str, key: str, timeout: float = 10) -> list[str]:
                 return sorted({m.name for m in client.models.list().models})
         except Exception as exc:
             _fail(exc, "取模型列表")
+    if provider == "sensenova":
+        return _list_sensenova_models(key, timeout)
     # OpenRouter 的 Jev 是 Decisions API 专属模型，不在 /api/v1/models 目录里
     # （也没有列它的专用端点），列表按官方模型页写死，别名列排最前（永远指向最新版）。
     # key 对不对由探测兜着，别让坏密钥等到第一次判断才暴露。
     _check_openrouter_key(key, timeout)
     return ["~typesafe/jev-latest", "typesafe/jev-1.13"]
+
+
+def _list_sensenova_models(key: str, timeout: float) -> list[str]:
+    """商汤 SenseNova 的 /models 端点，去重排序。失败抛 JevError。"""
+    req = urllib.request.Request(SENSENOVA_BASE + "/models",
+                                 headers={"Authorization": f"Bearer {key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        _fail(exc, "取模型列表")
+    except (TimeoutError, socket.timeout):
+        raise JevError(f"取模型列表请求超时（{timeout}s）") from None
+    except urllib.error.URLError as exc:
+        raise JevError(
+            f"取模型列表失败: {redact_secrets(getattr(exc, 'reason', exc))}") from None
+    ids = []
+    for m in data.get("data", []):
+        if isinstance(m, dict) and m.get("id"):
+            ids.append(str(m["id"]))
+    return sorted(set(ids))
 
 
 if __name__ == "__main__":

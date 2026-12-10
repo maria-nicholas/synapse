@@ -18,6 +18,8 @@ OPENROUTER_DECISIONS = "https://openrouter.ai/api/alpha/decisions"
 # 免费的密钥探测端点：Jev 模型不在 /models 目录里（列表写死），key 对不对靠它验
 OPENROUTER_KEY_URL = "https://openrouter.ai/api/v1/auth/key"
 TYPESAFE_BASE = "https://api.typesafe.ai"
+# 商汤 SenseNova（日日新）OpenAI 兼容端点：judge 和 draft 共用。key 是 sk- 开头的 API Key
+SENSENOVA_BASE = "https://token.sensenova.cn/v1"
 
 JEV_ENV = "JEV_API_KEY"    # 判断那把，不管选 OpenRouter 还是 TypeSafe
 LLM_ENV = "LLM_API_KEY"    # 起草那把，不管选哪家语言模型
@@ -28,6 +30,7 @@ _Jev = namedtuple("_Jev", "name default")
 JEV_PROVIDERS = {
     "openrouter": _Jev("OpenRouter", "typesafe/jev-1.13"),
     "typesafe": _Jev("TypeSafe 直连", "jev-latest"),
+    "sensenova": _Jev("商汤 SenseNova", "sensenova-6.8-flash-lite"),
 }
 
 # protocol ∈ {openai, anthropic, gemini}：决定 core/llm.py 用哪个官方 SDK
@@ -49,6 +52,9 @@ _opencode_chat = lambda model_id: model_id.startswith(_OPENCODE_CHAT)  # noqa: E
 DRAFT_PROVIDERS = {  # 第一个就是默认：DeepSeek 官网直连
     "deepseek": _Draft("DeepSeek 官网", "openai", "https://api.deepseek.com", "deepseek-flash",
                        lambda on: {"thinking": {"type": "enabled" if on else "disabled"}}),
+    "sensenova": _Draft("商汤 SenseNova", "openai", SENSENOVA_BASE,
+                        "sensenova-6.8-flash-lite",
+                        lambda on: {"thinking": {"type": "enabled" if on else "disabled"}}),
     "openrouter": _Draft("OpenRouter", "openai", OPENROUTER_BASE,
                          "deepseek/deepseek-v4.1-flash", lambda on: {"reasoning": {"enabled": on}}),
     "openai": _Draft("OpenAI", "openai", "https://api.openai.com/v1", "", _NONE),
