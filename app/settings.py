@@ -81,7 +81,7 @@ def reply_target() -> bool:
     return bool(_read("reply_target", False))
 
 def thinking() -> bool:
-    """起草时是否开思考模式：慢且贵，默认关。只有 DeepSeek / OpenRouter / Anthropic / Gemini 吃它。"""
+    """起草时是否开思考模式：慢且贵，默认关。商汤 SenseNova / DeepSeek / OpenRouter / Anthropic / Gemini 吃它。"""
     return bool(_read("thinking", False))
 
 def check_update() -> bool:

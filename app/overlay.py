@@ -7,7 +7,7 @@ from math import isfinite
 from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QPushButton, QSizeGrip, QSizePolicy,
     QStackedWidget, QVBoxLayout, QWidget,
@@ -53,15 +53,15 @@ class _Mark(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor(_ACCENT))
-        pen.setWidth(2)
-        painter.setPen(pen)
-        painter.drawLine(8, 8, 14, 14)
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(_ACCENT))
-        painter.drawEllipse(2, 4, 8, 8)
-        painter.setBrush(QColor(_INK))
-        painter.drawEllipse(12, 10, 8, 8)
+        painter.drawRoundedRect(1, 1, 20, 20, 6, 6)
+        painter.setPen(QColor("#ffffff"))
+        font = QFont()
+        font.setPixelSize(13)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(self.rect(), Qt.AlignCenter, "S")
 
 
 class _FitCombo(ComboBox):
@@ -453,7 +453,7 @@ class Overlay:
         self.emptyTitle = _tlabel("等待对方的新消息", 17, _INK, True)
         self.emptyTitle.setAlignment(Qt.AlignCenter)
         empty_box.addWidget(self.emptyTitle)
-        self.emptyHint = _tlabel("保持聊天窗口打开。\n收到新消息后，回复建议会出现在这里。", 13, _MUTED)
+        self.emptyHint = _tlabel("保持聊天窗口打开。\n收到新消息后，回复草稿会出现在这里。", 13, _MUTED)
         self.emptyHint.setAlignment(Qt.AlignCenter)
         empty_box.addWidget(self.emptyHint)
         self.setupButton = bind(PrimaryPushButton(""), "前往设置")
@@ -674,7 +674,7 @@ class Overlay:
         group.keyEdit.returnPressed.connect(self._save)
         box.addWidget(group.keyEdit)
         box.addWidget(self._hint(
-            "OpenRouter 的 key 或 TypeSafe 的 key，看上面选的来源。" if kind == "jev"
+            "商汤、OpenRouter 或 TypeSafe 的 key，看上面选的来源。" if kind == "jev"
             else "上面选哪家就填哪家的 key；换来源重填一次，只存这一把。"))
         model_label = _tlabel("模型", 13)
         box.addWidget(model_label)
@@ -998,7 +998,7 @@ class Overlay:
         """空态卡片的默认文案，配好没配好两套说法。"""
         configured = settings.has_key()
         bind(self.emptyTitle, "等待对方的新消息" if configured else "先设置，再开始")
-        bind(self.emptyHint, "保持聊天窗口打开。\n收到新消息后，回复建议会出现在这里。"
+        bind(self.emptyHint, "保持聊天窗口打开。\n收到新消息后，回复草稿会出现在这里。"
                             if configured else "配置模型和关系背景，\n让建议更贴近你们的对话。")
         self.setupButton.setVisible(not configured)
 

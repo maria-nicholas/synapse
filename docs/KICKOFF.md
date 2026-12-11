@@ -24,7 +24,7 @@
 |---|---|
 | `core/jev_client.py` | Jev 判断 API 客户端（stdlib、脱敏、429/529 退避）。`ask(state, questions)` |
 | `core/questions.py` | 7 道判断题 + `build_state()` + `build_rank_question()` |
-| `core/draft.py` | 生成模型起草 3 条候选（OpenRouter，默认 DeepSeek）。解析器已自测 |
+| `core/draft.py` | 生成模型起草 3 条候选（默认商汤 SenseNova）。解析器已自测 |
 | `core/engine.py` | **唯一入口** `analyze(messages, relationship)` → `{candidates, best_index, best_reply, answers, usage}` |
 | `tools/demo.py` | 端到端冒烟（需 key + 联网）：`python tools/demo.py` |
 

@@ -208,8 +208,7 @@ def main() -> int:
             ov.set_targets(_GROUP, _SENDERS, _SENDERS[0])  # 群聊才有回复对象这一行
             ov.set_chat(_CHAT)
             ov.show(_RESULT)
-            ov.set_status("演示模式：已生成 3 条建议，点击填入仅模拟操作。", kind="success")
-            ov.set_update("9.9.9", "https://github.com/maria-nicholas/synapse/releases/latest")
+            ov.set_status("3 条回复草稿已就绪，看一眼再发送。", kind="success")
             if args.state == "loading":
                 ov.set_busy(True)
                 ov.set_status("演示模式：正在为最新消息生成建议…", kind="busy")
