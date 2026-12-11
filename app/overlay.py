@@ -7,7 +7,7 @@ from math import isfinite
 from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QPushButton, QSizeGrip, QSizePolicy,
     QStackedWidget, QVBoxLayout, QWidget,
@@ -26,8 +26,12 @@ from core.questions import CHOICE_LABELS
 from app.i18n import LANGUAGES, T, bind
 
 _LOG_LINES = 300
-_MUTED = "#68776f"
-_GREEN = "#18794e"
+_INK = "#1e1b4b"
+_ACCENT = "#4f46e5"
+_MUTED = "#6d6888"
+_PAPER = "#f6f4fb"
+_LINE = "#ddd8ee"
+_WASH = "#eef0ff"
 _RELATIONSHIPS = [
     ("恋人", "romantic partners"), ("朋友", "friends"), ("同事", "colleagues"),
     ("家人", "family"), ("自定义", None),
@@ -36,6 +40,28 @@ _RELATIONSHIPS = [
 
 def _choice(answers, name):
     return T(CHOICE_LABELS[name].get((answers.get(name) or {}).get("choice"), "暂未判断"))
+
+
+class _Mark(QWidget):
+    """两个节点连在一起，标题栏上的 Synapse 标记。"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(22, 22)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        pen = QPen(QColor(_ACCENT))
+        pen.setWidth(2)
+        painter.setPen(pen)
+        painter.drawLine(8, 8, 14, 14)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(_ACCENT))
+        painter.drawEllipse(2, 4, 8, 8)
+        painter.setBrush(QColor(_INK))
+        painter.drawEllipse(12, 10, 8, 8)
 
 
 class _FitCombo(ComboBox):
@@ -109,11 +135,11 @@ class _Surface(CardWidget):
     def __init__(self, parent=None, accent=False):
         self.accent = accent
         super().__init__(parent)
-        self.setBorderRadius(12)
+        self.setBorderRadius(16)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
 
     def _normalBackgroundColor(self):
-        return QColor("#edf7f0" if self.accent else "#ffffff")
+        return QColor(_WASH if self.accent else "#ffffff")
 
     def _hoverBackgroundColor(self):
         return self._normalBackgroundColor()
@@ -169,7 +195,7 @@ class _ReplyCard(_Surface):
         top = QHBoxLayout()
         title = lambda: T("推荐回复") if recommended else f"{T('备选')} {number}"
         top.addWidget(_tlabel(lambda: title() + (f" · {round(score * 100)}%" if score is not None else ""),
-                             12, _GREEN if recommended else _MUTED, True))
+                             12, _ACCENT if recommended else _MUTED, True))
         self.copyButton = _tool(FIF.COPY, "复制这条回复", lambda: owner._copy(index), self)
         self.copyButton.setFixedSize(24, 24)
         top.addWidget(self.copyButton)
@@ -203,7 +229,7 @@ class Overlay:
         on_toggle_debug(开不开) → 开关调试视图那个独立窗口。"""
         self.app = QApplication.instance() or QApplication([])
         setTheme(Theme.LIGHT)
-        setThemeColor(_GREEN, save=False)
+        setThemeColor(_ACCENT, save=False)
         self.on_fill = on_fill
         self.on_toggle_capture = on_toggle_capture
         self.on_target_change = on_target_change
@@ -226,10 +252,10 @@ class Overlay:
         self._shown = ""  # 界面上正在看的会话（浏览时和上面不一样）
         self.win = _MainWindow(self._relayout)
         self.win.setObjectName("assistantWindow")
-        self.win.setWindowTitle("JevChat-Windows")
+        self.win.setWindowTitle("Synapse")
         self.win.setWindowFlags(Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
         self.win.setStyleSheet(
-            "QWidget#assistantWindow { background: #f5f7f6; border: 1px solid #dce3de; border-radius: 14px; }"
+            f"QWidget#assistantWindow {{ background: {_PAPER}; border: 1px solid {_LINE}; border-radius: 18px; }}"
         )
         self.win.setMinimumWidth(320)
         self.win.setMaximumWidth(640)
@@ -238,13 +264,13 @@ class Overlay:
         outer.setSpacing(0)
         header = _TitleBar(self.win)
         title = QHBoxLayout(header)
-        title.setContentsMargins(18, 12, 10, 10)
+        title.setContentsMargins(16, 12, 10, 10)
         title.setSpacing(8)
-        name = _label("Jev", 20, "#233c2f", True)
-        name.setFixedWidth(40)
+        title.addWidget(_Mark(header))
+        name = _label("Synapse", 18, _INK, True)
         name.setAttribute(Qt.WA_TransparentForMouseEvents)
         title.addWidget(name)
-        self.subtitle = _label("JevChat-Windows", 12, _MUTED)
+        self.subtitle = _label("对话侧栏", 12, _MUTED)
         self.subtitle.setAttribute(Qt.WA_TransparentForMouseEvents)
         title.addWidget(self.subtitle, 1)
         self.captureSwitch = SwitchButton(header)
@@ -264,7 +290,7 @@ class Overlay:
         update_row = QHBoxLayout(self.updateBar)
         update_row.setContentsMargins(18, 4, 8, 4)
         update_row.setSpacing(8)
-        self.updateLabel = _label("", 12, _GREEN, True)
+        self.updateLabel = _label("", 12, _ACCENT, True)
         update_row.addWidget(self.updateLabel, 1)
         self.updateLink = bind(HyperlinkButton("", "", self.updateBar), "去下载")
         self.updateLink.setFixedHeight(24)
@@ -342,7 +368,7 @@ class Overlay:
     def _build_home(self):
         self.home, body = self._scroll_page()
         heading = QHBoxLayout()
-        heading.addWidget(_tlabel("回复建议", 23, "#24382d", True), 1)
+        heading.addWidget(_tlabel("回复草稿", 23, _INK, True), 1)
         self.updated = _label("", 11, _MUTED)
         self.updated.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         heading.addWidget(self.updated)
@@ -392,7 +418,7 @@ class Overlay:
         context_box.setContentsMargins(0, 0, 0, 0)
         context_box.setSpacing(5)
         context_box.addWidget(_tlabel("对方最近说", 11, _MUTED))
-        self.latest = _label("", 14, "#42574a")
+        self.latest = _label("", 14, "#3c3858")
         self.latest.setTextInteractionFlags(Qt.TextSelectableByMouse)
         context_box.addWidget(self.latest)
         self.context.hide()
@@ -409,7 +435,7 @@ class Overlay:
         self.tension.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         row.addWidget(self.tension)
         insight_box.addLayout(row)
-        self.summary = _label("", 14, "#304c3c", True)
+        self.summary = _label("", 14, _INK, True)
         insight_box.addWidget(self.summary)
         self.intent = _label("", 12, _MUTED)
         insight_box.addWidget(self.intent)
@@ -421,10 +447,10 @@ class Overlay:
         empty_box = QVBoxLayout(self.empty)
         empty_box.setContentsMargins(24, 36, 24, 36)
         empty_box.setSpacing(14)
-        symbol = _label("…", 30, _GREEN, True)
+        symbol = _label("·", 30, _ACCENT, True)
         symbol.setAlignment(Qt.AlignCenter)
         empty_box.addWidget(symbol)
-        self.emptyTitle = _tlabel("等待对方的新消息", 17, "#304c3c", True)
+        self.emptyTitle = _tlabel("等待对方的新消息", 17, _INK, True)
         self.emptyTitle.setAlignment(Qt.AlignCenter)
         empty_box.addWidget(self.emptyTitle)
         self.emptyHint = _tlabel("保持聊天窗口打开。\n收到新消息后，回复建议会出现在这里。", 13, _MUTED)
@@ -462,15 +488,15 @@ class Overlay:
     def _build_settings(self):
         self.settingsPage, body = self._scroll_page()
         heading = QHBoxLayout()
-        heading.addWidget(_tool(FIF.RETURN, "返回回复建议", self._back_home))
-        heading.addWidget(_tlabel("设置", 23, "#24382d", True), 1)
+        heading.addWidget(_tool(FIF.RETURN, "返回回复草稿", self._back_home))
+        heading.addWidget(_tlabel("设置", 23, _INK, True), 1)
         body.addLayout(heading)
 
         language = _Surface()
         box = QVBoxLayout(language)
         box.setContentsMargins(16, 16, 16, 18)
         box.setSpacing(12)
-        language_label = _tlabel("界面语言 / Language", 16, "#304c3c", True)
+        language_label = _tlabel("界面语言 / Language", 16, _INK, True)
         box.addWidget(language_label)
         self.languageBox = ComboBox()
         self.languageBox.setMinimumWidth(0)
@@ -490,7 +516,7 @@ class Overlay:
         box = QVBoxLayout(preference)
         box.setContentsMargins(16, 16, 16, 18)
         box.setSpacing(12)
-        box.addWidget(_tlabel("回复偏好", 16, "#304c3c", True))
+        box.addWidget(_tlabel("回复偏好", 16, _INK, True))
         relation_label = _tlabel("你们的关系", 13)
         box.addWidget(relation_label)
         self.relationshipBox = ComboBox()
@@ -566,17 +592,16 @@ class Overlay:
         box = QVBoxLayout(models)
         box.setContentsMargins(16, 16, 16, 18)
         box.setSpacing(12)
-        box.addWidget(_tlabel("模型", 16, "#304c3c", True))
+        box.addWidget(_tlabel("模型", 16, _INK, True))
         self._fetched = _Fetched()
         self._fetched.done.connect(self._models_fetched)
-        self.jev = self._model_group(box, "判断 · Jev", "jev", providers.JEV_PROVIDERS)
+        self.jev = self._model_group(box, "判断", "jev", providers.JEV_PROVIDERS)
         box.addWidget(self._hint(
-            "判断意图、紧张度，并给三条候选排序。两家给的是同一个 Jev，必填。"
+            "判断意图、紧张度，并给三条候选排序。默认商汤 SenseNova，必填。"
         ))
         self.draft = self._model_group(box, "起草 · 语言模型", "draft", providers.DRAFT_PROVIDERS)
         box.addWidget(self._hint(
-            "写那三条候选。OpenAI / Anthropic / Gemini 三种接口都走各自官方 SDK。"
-            "默认 DeepSeek 官网直连，国内最快。"
+            "写那三条候选。默认也是商汤 SenseNova，也可以换成 DeepSeek、OpenAI 或其他兼容接口。"
         ))
         think_row = QHBoxLayout()
         think_row.addWidget(_tlabel("起草时开启思考模式", 13), 1)
@@ -591,7 +616,7 @@ class Overlay:
             .format(providers=" / ".join(providers.THINKING))
         ))
         body.addWidget(models)
-        self.settingsFeedback = _label("", 13, _GREEN)
+        self.settingsFeedback = _label("", 13, _ACCENT)
         self.settingsFeedback.hide()
         body.addWidget(self.settingsFeedback)
         actions = QHBoxLayout()
@@ -620,8 +645,8 @@ class Overlay:
                                 stored_key=lambda k=kind: (settings.jev_key() if k == "jev"
                                                            else settings.llm_key()))
         heading = QHBoxLayout()
-        heading.addWidget(_tlabel(title, 14, "#304c3c", True), 1)
-        group.keyState = _label("", 12, _GREEN)
+        heading.addWidget(_tlabel(title, 14, _INK, True), 1)
+        group.keyState = _label("", 12, _ACCENT)
         group.keyState.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         heading.addWidget(group.keyState)
         box.addLayout(heading)
@@ -874,7 +899,7 @@ class Overlay:
         self.debugSwitch.blockSignals(False)
 
     def _settings_feedback(self, text, error=False):
-        color = "#b44832" if error else _GREEN
+        color = "#b44832" if error else _ACCENT
         qss = f"BodyLabel {{ color: {color}; background: transparent; }}"
         setCustomStyleSheet(self.settingsFeedback, qss, qss)
         bind(self.settingsFeedback, text)
@@ -985,7 +1010,7 @@ class Overlay:
             card.set_available(False)
 
     def set_status(self, text, kind="idle"):
-        colors = {"idle": _MUTED, "busy": _GREEN, "success": _GREEN,
+        colors = {"idle": _MUTED, "busy": _ACCENT, "success": _ACCENT,
                   "warning": "#93611d", "error": "#b44832"}
         markers = {"idle": "●", "busy": "●", "success": "✓", "warning": "!", "error": "!"}
         qss = f"BodyLabel {{ color: {colors.get(kind, _MUTED)}; background: transparent; }}"

@@ -109,12 +109,12 @@ def main() -> int:
     args = parser.parse_args()
     target = Path(args.screenshot).expanduser() if args.screenshot else None
 
-    # 演示里：判断走 OpenRouter，起草走 DeepSeek 官网；全程就两把 key，都当「已配置」
+    # 演示里：判断和起草都走商汤 SenseNova；全程就两把 key，都当「已配置」
     configured = "" if args.state == "setup" else "demo-key"
     demo_settings = {"relationship": "friends", "context": 10,
                      "jev_key": configured, "llm_key": configured,
-                     "jev_provider": "openrouter", "jev_model": "typesafe/jev-1.13",
-                     "draft_provider": "deepseek", "draft_model": "deepseek-flash",
+                     "jev_provider": "sensenova", "jev_model": "sensenova-6.8-flash-lite",
+                     "draft_provider": "sensenova", "draft_model": "sensenova-6.8-flash-lite",
                      "draft_base_url": "", "reply_target": True,
                      "style": "话少，基本不用标点，急了才发感叹号", "thinking": False,
                      "check_update": True, "debug_view": args.state == "debug"}
@@ -143,7 +143,8 @@ def main() -> int:
 
     def fake_jev_models(provider, key, timeout=10):
         """演示不联网：给一小撮假模型，让「获取模型」按钮在本地也走得通。"""
-        return (["typesafe/jev-1.13"] if provider == "openrouter"
+        return (["sensenova-6.8-flash-lite", "sensenova-6.7-flash"] if provider == "sensenova"
+                else ["typesafe/jev-1.13"] if provider == "openrouter"
                 else ["jev-1.13.0", "jev-latest", "jev-preview"])
 
     def fake_llm_models(protocol, base_url, api_key, timeout=10):
@@ -185,7 +186,7 @@ def main() -> int:
 
         # 只有当前会话有结果，切到另一个会话就是空态——跟真实情况一致
         ov = Overlay(on_fill=simulate_fill, result_of=lambda t: _RESULT if t == _CHAT else None)
-        ov.win.setWindowTitle("JevChat-Windows · 界面演示（合成数据）")
+        ov.win.setWindowTitle("Synapse · 界面演示（合成数据）")
         shot = ov.win  # 截图截哪个窗口；调试预览截调试窗
 
         if args.state == "debug":
